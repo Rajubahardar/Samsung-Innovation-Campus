@@ -1,0 +1,19 @@
+# Ignore images
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.svg
+*.webp
+
+# Ignore ML model files
+*.pickle
+*.pkl
+*.h5
+*.pt
+*.pth
+
+# Ignore folders
+data/
+dataset/
+models/

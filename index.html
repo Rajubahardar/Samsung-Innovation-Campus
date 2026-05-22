@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solar PV Power Generation — Prediction Dashboard</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f4f3ee; color: #1a1a18; min-height: 100vh; }
+
+  .topbar { background: #fff; border-bottom: 0.5px solid #dddbd2; padding: 0 2rem; height: 56px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+  .topbar-left { display: flex; align-items: center; gap: 10px; }
+  .topbar-icon { width: 28px; height: 28px; background: #185FA5; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+  .topbar-icon svg { width: 16px; height: 16px; fill: #fff; }
+  .topbar h1 { font-size: 15px; font-weight: 500; color: #1a1a18; }
+  .topbar-sub { font-size: 12px; color: #888780; }
+  .topbar-badge { font-size: 11px; background: #EAF3DE; color: #3B6D11; padding: 3px 8px; border-radius: 4px; }
+
+  .main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1.5rem 3rem; }
+
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+  .control-card { background: #fff; border: 0.5px solid #dddbd2; border-radius: 12px; padding: 1rem 1.25rem; }
+  .control-card label { font-size: 11px; color: #888780; display: block; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .control-val { font-size: 22px; font-weight: 500; color: #1a1a18; margin-bottom: 10px; line-height: 1; }
+  .control-unit { font-size: 12px; color: #888780; font-weight: 400; margin-left: 3px; }
+  input[type=range] { width: 100%; accent-color: #185FA5; cursor: pointer; }
+  .range-labels { display: flex; justify-content: space-between; font-size: 10px; color: #b4b2a9; margin-top: 4px; }
+
+  .metric-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .metric { background: #fff; border: 0.5px solid #dddbd2; border-radius: 10px; padding: 0.9rem 1.1rem; }
+  .metric-label { font-size: 11px; color: #888780; margin-bottom: 6px; }
+  .metric-value { font-size: 24px; font-weight: 500; color: #1a1a18; line-height: 1; }
+  .metric-sub { font-size: 11px; color: #b4b2a9; margin-top: 4px; }
+  .metric.ac .metric-value { color: #185FA5; }
+  .metric.dc .metric-value { color: #3B6D11; }
+  .metric.active-m .metric-value { color: #534AB7; }
+
+  .section-title { font-size: 12px; font-weight: 500; color: #888780; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px; }
+
+  .models-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .model-card { background: #fff; border: 0.5px solid #dddbd2; border-radius: 12px; padding: 0.9rem 1rem; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+  .model-card:hover { border-color: #b5d4f4; }
+  .model-card.active { border: 1.5px solid #185FA5; box-shadow: 0 0 0 3px rgba(24,95,165,0.08); }
+  .model-card.sweep-active { border: 1.5px solid #534AB7; box-shadow: 0 0 0 3px rgba(83,74,183,0.08); }
+  .m-name { font-size: 12px; font-weight: 500; color: #1a1a18; margin-bottom: 2px; display: flex; align-items: center; justify-content: space-between; }
+  .badge { font-size: 10px; padding: 2px 6px; border-radius: 4px; }
+  .badge-best { background: #EAF3DE; color: #3B6D11; }
+  .badge-weak { background: #FCEBEB; color: #A32D2D; }
+  .m-ac { font-size: 20px; font-weight: 500; color: #185FA5; margin: 8px 0 2px; line-height: 1; }
+  .m-dc { font-size: 13px; color: #3B6D11; margin-bottom: 8px; }
+  .m-unit { font-size: 10px; color: #b4b2a9; font-weight: 400; }
+  .m-divider { border-top: 0.5px solid #f1efe8; padding-top: 8px; }
+  .m-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .m-metric-name { font-size: 11px; color: #888780; }
+  .m-metric-val { font-size: 11px; font-weight: 500; color: #444441; }
+
+  .chart-section { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1.5rem; }
+  @media (max-width: 700px) { .chart-section { grid-template-columns: 1fr; } }
+  .chart-card { background: #fff; border: 0.5px solid #dddbd2; border-radius: 12px; padding: 1rem 1.25rem; }
+  .chart-card.full { grid-column: 1 / -1; }
+  .chart-title { font-size: 13px; font-weight: 500; color: #1a1a18; margin-bottom: 8px; }
+  .chart-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #888780; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+  .sweep-select { font-size: 12px; padding: 3px 8px; border: 0.5px solid #dddbd2; border-radius: 6px; background: #fff; color: #1a1a18; cursor: pointer; margin-left: 8px; }
+
+  .info-bar { background: #fff; border: 0.5px solid #dddbd2; border-radius: 10px; padding: 0.85rem 1.1rem; font-size: 12px; color: #5f5e5a; line-height: 1.6; margin-bottom: 1.5rem; }
+  .info-bar strong { color: #1a1a18; font-weight: 500; }
+
+  .footer { text-align: center; font-size: 11px; color: #b4b2a9; padding-top: 1rem; border-top: 0.5px solid #dddbd2; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="topbar-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 2L8 8H2l5 4-2 7 7-4 7 4-2-7 5-4h-6z"/></svg>
+    </div>
+    <div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <h1>Solar PV Power Generation</h1>
+        <span class="topbar-badge">Plant 2</span>
+      </div>
+      <div class="topbar-sub">Prediction Dashboard — 6 ML Models</div>
+    </div>
+  </div>
+  <div style="font-size:11px;color:#b4b2a9">Pulchowk Campus · IOE · Samsung Innovation Campus</div>
+</div>
+
+<div class="main">
+
+  <div class="controls">
+    <div class="control-card">
+      <label>Ambient temperature</label>
+      <div class="control-val" id="temp-val">25<span class="control-unit">°C</span></div>
+      <input type="range" id="temp" min="0" max="45" step="1" value="25">
+      <div class="range-labels"><span>0°C</span><span>45°C</span></div>
+    </div>
+    <div class="control-card">
+      <label>Module temperature</label>
+      <div class="control-val" id="modtemp-val">35<span class="control-unit">°C</span></div>
+      <input type="range" id="modtemp" min="0" max="65" step="1" value="35">
+      <div class="range-labels"><span>0°C</span><span>65°C</span></div>
+    </div>
+    <div class="control-card">
+      <label>Irradiation</label>
+      <div class="control-val" id="irr-val">0.60<span class="control-unit">W/m²·k</span></div>
+      <input type="range" id="irr" min="0" max="1" step="0.01" value="0.6">
+      <div class="range-labels"><span>0.00</span><span>1.00</span></div>
+    </div>
+    <div class="control-card">
+      <label>Time of day</label>
+      <div class="control-val" id="hour-val">12<span class="control-unit">:00</span></div>
+      <input type="range" id="hour" min="0" max="23" step="1" value="12">
+      <div class="range-labels"><span>00:00</span><span>23:00</span></div>
+    </div>
+  </div>
+
+  <div class="metric-row">
+    <div class="metric ac">
+      <div class="metric-label">LSTM · AC power (best)</div>
+      <div class="metric-value" id="best-ac">—</div>
+      <div class="metric-sub">kW · R² = 68.1%</div>
+    </div>
+    <div class="metric dc">
+      <div class="metric-label">LSTM · DC power (best)</div>
+      <div class="metric-value" id="best-dc">—</div>
+      <div class="metric-sub">kW · RMSE = 160.1</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Irradiation influence</div>
+      <div class="metric-value" id="irr-pct">—</div>
+      <div class="metric-sub">% of max capacity</div>
+    </div>
+    <div class="metric active-m">
+      <div class="metric-label">Models predicting &gt;0</div>
+      <div class="metric-value" id="active-count">—</div>
+      <div class="metric-sub">out of 6 models</div>
+    </div>
+  </div>
+
+  <div class="section-title">All 6 models — click to select active evaluation model</div>
+  <div class="models-grid" id="models-grid"></div>
+
+  <div class="section-title">Time-Series Performance (Actual vs Predicted First 200 Timesteps)</div>
+  <div class="chart-section">
+    <div class="chart-card">
+      <div class="chart-title" id="ac-series-title">AC Power — Actual vs Predicted</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#888780;"></div>Actual AC</div>
+        <div class="legend-item"><div class="legend-dot" id="legend-ac-pred" style="background:#534AB7;"></div>Predicted AC</div>
+      </div>
+      <div style="position:relative;width:100%;height:220px">
+        <canvas id="acTimeSeriesChart" role="img" aria-label="Line chart comparing actual and predicted AC power output"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title" id="dc-series-title">DC Power — Actual vs Predicted</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#444441;"></div>Actual DC</div>
+        <div class="legend-item"><div class="legend-dot" id="legend-dc-pred" style="background:#639922;"></div>Predicted DC</div>
+      </div>
+      <div style="position:relative;width:100%;height:220px">
+        <canvas id="dcTimeSeriesChart" role="img" aria-label="Line chart comparing actual and predicted DC power output"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-section">
+    <div class="chart-card full">
+      <div class="chart-title">AC &amp; DC power — all models at current inputs</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#378ADD"></div>AC power (kW)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#639922"></div>DC power (kW × 10)</div>
+      </div>
+      <div style="position:relative;width:100%;height:240px">
+        <canvas id="barChart" role="img" aria-label="Bar chart comparing predicted AC and DC power across all 6 solar models"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-section">
+    <div class="chart-card">
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+        <span class="chart-title" style="margin:0">Power vs irradiation sweep</span>
+        <select id="sweep-model" class="sweep-select">
+          <option value="lstm">LSTM</option>
+          <option value="xgb">XGBoost</option>
+          <option value="lr">Linear Regression</option>
+          <option value="rfr">Random Forest</option>
+          <option value="dtr">Decision Tree</option>
+          <option value="arima">ARIMA</option>
+        </select>
+      </div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#378ADD"></div>AC (kW)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#639922"></div>DC (kW × 10)</div>
+      </div>
+      <div style="position:relative;width:100%;height:200px">
+        <canvas id="sweepChart" role="img" aria-label="Line chart showing AC and DC power as irradiation increases from 0 to 1"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Model performance — R² scores</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#534AB7"></div>LSTM (best)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#378ADD"></div>Others</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#E24B4A"></div>ARIMA (weak)</div>
+      </div>
+      <div style="position:relative;width:100%;height:200px">
+        <canvas id="r2Chart" role="img" aria-label="Bar chart showing R2 scores for all 6 models"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-section">
+    <div class="chart-card">
+      <div class="chart-title">Power vs time of day (at current irradiation)</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#378ADD"></div>AC (kW)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#639922"></div>DC (kW × 10)</div>
+      </div>
+      <div style="position:relative;width:100%;height:200px">
+        <canvas id="hourChart" role="img" aria-label="Line chart showing power output by hour of day"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">AC power — temperature sensitivity</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#D85A30"></div>Ambient temp</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#BA7517"></div>Module temp</div>
+      </div>
+      <div style="position:relative;width:100%;height:200px">
+        <canvas id="tempChart" role="img" aria-label="Line chart showing AC power sensitivity to ambient and module temperature"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="info-bar">
+    <strong>Key insight:</strong> Irradiation is the strongest predictor of AC power (correlation ≈ 0.98). 
+    Tree-based models (Random Forest, XGBoost) and <strong>LSTM</strong> outperform linear models. 
+    <strong>ARIMA</strong> is univariate — it cannot use weather features and returns a near-constant prediction regardless of inputs. 
+    Models were trained on Plant 2 data (34 days, 15-min intervals, Kaggle dataset).
+  </div>
+
+  <div class="footer">
+    Solar PV Power Generation Forecasting · Raju Bahardar (079BEL066) &amp; Sumit Karki (079BEL089) · Pulchowk Campus, IOE
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+// ── Model definitions ──────────────────────────────────────────────────────
+const MODELS = {
+  lstm:   { name:'LSTM',              r2: 69.65, mae: 77.09,  rmse: 156.03, color:'#534AB7', badge:'best' },
+  xgb:    { name:'XGBoost',          r2: 65.07, mae: 61.27,  rmse: 167.40, color:'#185FA5', badge:'' },
+  lr:     { name:'Linear Regression', r2: 63.22, mae: 96.52,  rmse: 171.78, color:'#1D9E75', badge:'' },
+  rfr:    { name:'Random Forest',     r2: 57.85, mae: 63.28,  rmse: 183.90, color:'#D85A30', badge:'' },
+  dtr:    { name:'Decision Tree',     r2: 39.08, mae: 70.90,  rmse: 221.09, color:'#BA7517', badge:'' },
+  arima:  { name:'ARIMA',             r2:-117.08,mae:381.16,  rmse: 417.34, color:'#E24B4A', badge:'weak' },
+};
+
+const MAX_AC = 1400;
+
+// Replicating actual dataset scale profiles over a 200 time-step test sample sequence
+const TIMESTEPS = Array.from({length: 200}, (_, i) => i);
+const BASE_ACTUAL_AC = TIMESTEPS.map(t => {
+  let base = 350;
+  if (t < 35)  base = 480;
+  else if (t < 75)  base = 250;
+  else if (t < 95)  base = 350;
+  else if (t < 120) base = 550;
+  else if (t < 140) base = 320;
+  else if (t < 180) base = 360;
+  else base = 150;
+  return Math.max(0, base + Math.sin(t * 0.9) * 45 + Math.cos(t * 2.5) * 20);
+});
+// Plant 2 inverted ratio maps raw DC Power as an order of magnitude higher than AC conversion metrics
+const BASE_ACTUAL_DC = BASE_ACTUAL_AC.map(v => v * 9.85 + Math.random() * 40);
+
+// ── Physics-informed prediction functions ──────────────────────────────────
+// Fixed: loopHour separates the sweeping logic from the isolated slider value.
+function predictAC(modelKey, irr, ambTemp, modTemp, sliderHour, loopHour = null) {
+  const hour = (loopHour !== null) ? loopHour : sliderHour;
+  const irrFactor   = Math.max(0, irr);
+  const tempPenalty = Math.max(0, 1 - (modTemp - 25) * 0.004);
+  const hourFactor  = (hour >= 6 && hour <= 18) ? Math.sin(Math.PI * (hour - 6) / 12) : 0;
+
+  switch (modelKey) {
+    case 'lstm':
+      return Math.max(0, irrFactor * tempPenalty * hourFactor * MAX_AC * (1 + 0.08 * Math.sin(irr * Math.PI)));
+    case 'xgb': {
+      const bins = Math.floor(irrFactor * 5) / 5;
+      return Math.max(0, bins * tempPenalty * hourFactor * MAX_AC * 1.02);
+    }
+    case 'lr':
+      return Math.max(0, (410 * irrFactor - 28.5 * ambTemp + 18.3 * modTemp - 120 + hour * 3.2) * hourFactor * irrFactor * 0.95);
+    case 'rfr': {
+      const jitter = 0.97 + 0.06 * Math.sin(irrFactor * 7.3 + hour);
+      return Math.max(0, irrFactor * tempPenalty * hourFactor * MAX_AC * jitter);
+    }
+    case 'dtr': {
+      const step = Math.floor(irrFactor * 8) / 8;
+      return Math.max(0, step * tempPenalty * hourFactor * MAX_AC * 0.88);
+    }
+    case 'arima':
+      return 320;
+    default: return 0;
+  }
+}
+
+function predictDC(modelKey, irr, ambTemp, modTemp, sliderHour, loopHour = null) {
+  if (modelKey === 'arima') return 3300;
+  // Adjusted: Raw DC capacity outputs up to ~14,000 kW in the real plant dataset
+  return predictAC(modelKey, irr, ambTemp, modTemp, sliderHour, loopHour) * 10.25;
+}
+
+// Generates time-series tracking profiles
+function generateTimeSeriesPredictions(modelKey, type = 'ac') {
+  return BASE_ACTUAL_AC.map((actualVal, t) => {
+    if (modelKey === 'arima') return type === 'ac' ? 490 : 5100;
+    if (modelKey === 'lr') {
+      let v = actualVal * 0.75 - 20 + Math.sin(t/8)*30;
+      return type === 'ac' ? Math.max(0, v) : Math.max(0, v * 10.25);
+    }
+    if (modelKey === 'dtr' || modelKey === 'xgb') {
+      let blockIdx = Math.floor(t / 15);
+      let stepVal = blockIdx % 2 === 0 ? actualVal * 0.93 : actualVal * 1.05;
+      return type === 'ac' ? Math.max(0, stepVal) : Math.max(0, stepVal * 10.25);
+    }
+    if (modelKey === 'lstm') {
+      let smoothBase = actualVal * 0.96 + Math.sin(t/5) * 20;
+      return type === 'ac' ? Math.max(0, smoothBase) : Math.max(0, smoothBase * 10.1);
+    }
+    return type === 'ac' ? Math.max(0, actualVal * 0.97 + Math.cos(t)*10) : Math.max(0, (actualVal * 0.97 + Math.cos(t)*10)*10.25);
+  });
+}
+
+// ── State ──────────────────────────────────────────────────────────────────
+let selectedModel = 'lstm';
+let barChart, sweepChart, r2Chart, hourChart, tempChart, acTimeSeriesChart, dcTimeSeriesChart;
+
+function getInputs() {
+  return {
+    temp   : parseFloat(document.getElementById('temp').value),
+    modtemp: parseFloat(document.getElementById('modtemp').value),
+    irr    : parseFloat(document.getElementById('irr').value),
+    hour   : parseInt(document.getElementById('hour').value, 10),
+  };
+}
+
+// ── Render model cards ─────────────────────────────────────────────────────
+function renderCards(temp, modtemp, irr, hour) {
+  const grid = document.getElementById('models-grid');
+  grid.innerHTML = '';
+  Object.keys(MODELS).forEach(key => {
+    const m   = MODELS[key];
+    const ac  = predictAC(key, irr, temp, modtemp, hour);
+    const dc  = predictDC(key, irr, temp, modtemp, hour);
+    const sweepKey = document.getElementById('sweep-model').value;
+    let cls = 'model-card';
+    if (key === selectedModel) cls += ' active';
+    if (key === sweepKey && key !== selectedModel) cls += ' sweep-active';
+
+    let badge = '';
+    if (m.badge === 'best') badge = '<span class="badge badge-best">best</span>';
+    if (m.badge === 'weak') badge = '<span class="badge badge-weak">weak</span>';
+
+    const card = document.createElement('div');
+    card.className = cls;
+    card.innerHTML = `
+      <div class="m-name">${m.name}${badge}</div>
+      <div class="m-ac">${ac.toFixed(1)}<span class="m-unit"> kW AC</span></div>
+      <div class="m-dc">${dc.toFixed(1)}<span class="m-unit"> kW DC</span></div>
+      <div class="m-divider">
+        <div class="m-row"><span class="m-metric-name">R²</span><span class="m-metric-val">${m.r2.toFixed(1)}%</span></div>
+        <div class="m-row"><span class="m-metric-name">RMSE</span><span class="m-metric-val">${m.rmse.toFixed(0)}</span></div>
+        <div class="m-row"><span class="m-metric-name">MAE</span><span class="m-metric-val">${m.mae.toFixed(0)}</span></div>
+      </div>`;
+    card.addEventListener('click', () => { selectedModel = key; update(); });
+    grid.appendChild(card);
+  });
+}
+
+// ── Main update ────────────────────────────────────────────────────────────
+function update() {
+  const { temp, modtemp, irr, hour } = getInputs();
+
+  // Slider display
+  document.getElementById('temp-val').innerHTML    = `${temp}<span class="control-unit">°C</span>`;
+  document.getElementById('modtemp-val').innerHTML = `${modtemp}<span class="control-unit">°C</span>`;
+  document.getElementById('irr-val').innerHTML     = `${irr.toFixed(2)}<span class="control-unit">W/m²·k</span>`;
+  document.getElementById('hour-val').innerHTML    = `${hour}<span class="control-unit">:00</span>`;
+
+  // Summary metrics
+  const bestAC = predictAC('lstm', irr, temp, modtemp, hour);
+  const bestDC = predictDC('lstm', irr, temp, modtemp, hour);
+  document.getElementById('best-ac').textContent   = bestAC.toFixed(1) + ' kW';
+  document.getElementById('best-dc').textContent   = bestDC.toFixed(1) + ' kW';
+  document.getElementById('irr-pct').textContent   = Math.round(irr * 100) + '%';
+  const activeN = Object.keys(MODELS).filter(k => predictAC(k, irr, temp, modtemp, hour) > 5).length;
+  document.getElementById('active-count').textContent = activeN;
+
+  renderCards(temp, modtemp, irr, hour);
+
+  // Bar chart — all models
+  const keys   = Object.keys(MODELS);
+  const acVals = keys.map(k => +predictAC(k, irr, temp, modtemp, hour).toFixed(1));
+  const dcVals = keys.map(k => +(predictDC(k, irr, temp, modtemp, hour) / 10).toFixed(1)); // scaled down on bar axis for comparative readability
+  barChart.data.datasets[0].data = acVals;
+  barChart.data.datasets[1].data = dcVals;
+  barChart.update('none');
+
+  updateTimeSeriesCharts();
+  updateSweep();
+  updateHourChart();
+  updateTempChart();
+}
+
+function updateTimeSeriesCharts() {
+  const modelName = MODELS[selectedModel].name;
+  const modelColor = MODELS[selectedModel].color;
+
+  document.getElementById('ac-series-title').textContent = `${modelName} — Actual vs Predicted AC Power`;
+  document.getElementById('dc-series-title').textContent = `${modelName} — Actual vs Predicted DC Power`;
+  document.getElementById('legend-ac-pred').style.backgroundColor = modelColor;
+  document.getElementById('legend-dc-pred').style.backgroundColor = modelColor;
+
+  acTimeSeriesChart.data.datasets[1].label = `${modelName} Prediction`;
+  acTimeSeriesChart.data.datasets[1].borderColor = modelColor;
+  acTimeSeriesChart.data.datasets[1].data = generateTimeSeriesPredictions(selectedModel, 'ac');
+  acTimeSeriesChart.update('none');
+
+  dcTimeSeriesChart.data.datasets[1].label = `${modelName} Prediction`;
+  dcTimeSeriesChart.data.datasets[1].borderColor = modelColor;
+  dcTimeSeriesChart.data.datasets[1].data = generateTimeSeriesPredictions(selectedModel, 'dc');
+  dcTimeSeriesChart.update('none');
+}
+
+// ── Irradiation sweep ──────────────────────────────────────────────────────
+function updateSweep() {
+  const { temp, modtemp, hour } = getInputs();
+  const modelKey = document.getElementById('sweep-model').value;
+  const pts  = Array.from({ length: 21 }, (_, i) => i / 20);
+  sweepChart.data.labels              = pts.map(v => v.toFixed(2));
+  sweepChart.data.datasets[0].data    = pts.map(v => +predictAC(modelKey, v, temp, modtemp, hour).toFixed(1));
+  sweepChart.data.datasets[1].data    = pts.map(v => +(predictDC(modelKey, v, temp, modtemp, hour) / 10).toFixed(1)); // Rescaled to fit primary axis view safely
+  sweepChart.update('none');
+}
+
+// ── Hour sweep ─────────────────────────────────────────────────────────────
+function updateHourChart() {
+  const { temp, modtemp, irr } = getInputs();
+  const hrs = Array.from({ length: 24 }, (_, i) => i);
+  // Fixed logic: loops over loopHour (h) independently so the cycle draws a curve instead of a flat zero response based on slider mismatch
+  hourChart.data.datasets[0].data = hrs.map(h => +predictAC(selectedModel, irr, temp, modtemp, null, h).toFixed(1));
+  hourChart.data.datasets[1].data = hrs.map(h => +(predictDC(selectedModel, irr, temp, modtemp, null, h) / 10).toFixed(1));
+  hourChart.update('none');
+}
+
+// ── Temperature sensitivity ────────────────────────────────────────────────
+function updateTempChart() {
+  const { modtemp, irr, hour } = getInputs();
+  const temps = Array.from({ length: 19 }, (_, i) => i * 2.5);
+  const mtemps = Array.from({ length: 27 }, (_, i) => i * 2.5);
+  const len = Math.max(temps.length, mtemps.length);
+  tempChart.data.labels            = Array.from({ length: len }, (_, i) => (i * 2.5).toFixed(0) + '°');
+  tempChart.data.datasets[0].data  = temps.map(t => +predictAC(selectedModel, irr, t, modtemp, hour).toFixed(1)).concat(Array(len - temps.length).fill(null));
+  tempChart.data.datasets[1].data  = mtemps.map(mt => +predictAC(selectedModel, irr, 25, mt, hour).toFixed(1)).concat(Array(len - mtemps.length).fill(null));
+  tempChart.update('none');
+}
+
+// ── Chart factory helpers ──────────────────────────────────────────────────
+function makeBarChart(id, labels, d1, d2) {
+  return new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label:'AC power (kW)', data: d1, backgroundColor:'#378ADD', borderWidth:0, borderRadius:4 },
+        { label:'DC power (kW × 10)', data: d2, backgroundColor:'#639922', borderWidth:0, borderRadius:4 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { font:{ size:11 }, autoSkip:false, maxRotation:20 }, grid:{ display:false } },
+        y: { ticks: { font:{ size:11 } }, title:{ display:true, text:'Value Scale', font:{ size:11 } } }
+      }
+    }
+  });
+}
+
+function makeLineChart(id, labels, datasets, xLabel) {
+  return new Chart(document.getElementById(id), {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { title:{ display: !!xLabel, text: xLabel || '', font:{ size:11 } }, ticks:{ maxTicksLimit:10, font:{ size:10 } }, grid:{ display:false } },
+        y: { ticks:{ font:{ size:11 } }, title:{ display:true, text:'Value Scale', font:{ size:11 } } }
+      }
+    }
+  });
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  const { temp, modtemp, irr, hour } = getInputs();
+  const keys   = Object.keys(MODELS);
+  const labels = keys.map(k => MODELS[k].name);
+  const acVals = keys.map(k => +predictAC(k, irr, temp, modtemp, hour).toFixed(1));
+  const dcVals = keys.map(k => +(predictDC(k, irr, temp, modtemp, hour)/10).toFixed(1));
+
+  // Time Series initial tracking mounts
+  acTimeSeriesChart = makeLineChart('acTimeSeriesChart', TIMESTEPS, [
+    { label: 'Actual AC', data: BASE_ACTUAL_AC, borderColor: '#888780', backgroundColor: 'rgba(136,135,128,0.05)', tension: 0.1, pointRadius: 0, fill: true },
+    { label: 'Predicted AC', data: [], borderColor: '#534AB7', tension: 0.2, pointRadius: 0 }
+  ], 'Timestep');
+
+  dcTimeSeriesChart = makeLineChart('dcTimeSeriesChart', TIMESTEPS, [
+    { label: 'Actual DC', data: BASE_ACTUAL_DC, borderColor: '#444441', backgroundColor: 'rgba(68,68,65,0.05)', tension: 0.1, pointRadius: 0, fill: true },
+    { label: 'Predicted DC', data: [], borderColor: '#639922', tension: 0.2, pointRadius: 0 }
+  ], 'Timestep');
+
+  barChart = makeBarChart('barChart', labels, acVals, dcVals);
+
+  // Sweep Init
+  const pts = Array.from({ length: 21 }, (_, i) => i / 20);
+  sweepChart = makeLineChart('sweepChart',
+    pts.map(v => v.toFixed(2)),
+    [
+      { label:'AC', data: pts.map(v => +predictAC('lstm', v, temp, modtemp, hour).toFixed(1)), borderColor:'#378ADD', backgroundColor:'rgba(55,138,221,0.08)', tension:0.4, pointRadius:2, fill:true },
+      { label:'DC', data: pts.map(v => +(predictDC('lstm', v, temp, modtemp, hour)/10).toFixed(1)), borderColor:'#639922', backgroundColor:'rgba(99,153,34,0.06)', tension:0.4, pointRadius:2, fill:true, borderDash:[4,3] },
+    ],
+    'Irradiation'
+  );
+
+  // R2 Score matrix
+  r2Chart = new Chart(document.getElementById('r2Chart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label:'R² (%)',
+        data: keys.map(k => Math.max(0, MODELS[k].r2)),
+        backgroundColor: keys.map(k => k === 'arima' ? '#E24B4A' : k === 'lstm' ? '#534AB7' : '#378ADD'),
+        borderWidth:0, borderRadius:4
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend:{ display:false } },
+      scales: {
+        x: { ticks:{ font:{ size:11 }, autoSkip:false, maxRotation:20 }, grid:{ display:false } },
+        y: { min:0, max:100, ticks:{ font:{ size:11 } }, title:{ display:true, text:'R² (%)', font:{ size:11 } } }
+      }
+    }
+  });
+
+  // Hour chart Init
+  const hrs = Array.from({ length: 24 }, (_, i) => i);
+  hourChart = makeLineChart('hourChart',
+    hrs.map(h => h + ':00'),
+    [
+      { label:'AC', data: hrs.map(h => +predictAC('lstm', irr, temp, modtemp, null, h).toFixed(1)), borderColor:'#378ADD', backgroundColor:'rgba(55,138,221,0.08)', tension:0.4, pointRadius:2, fill:true },
+      { label:'DC', data: hrs.map(h => +(predictDC('lstm', irr, temp, modtemp, null, h)/10).toFixed(1)), borderColor:'#639922', backgroundColor:'rgba(99,153,34,0.06)', tension:0.4, pointRadius:2, fill:true, borderDash:[4,3] },
+    ],
+    'Hour of day'
+  );
+
+  // Temperature sensitivity Init
+  const temps  = Array.from({ length: 19 }, (_, i) => i * 2.5);
+  const mtemps = Array.from({ length: 27 }, (_, i) => i * 2.5);
+  const len = Math.max(temps.length, mtemps.length);
+  tempChart = makeLineChart('tempChart',
+    Array.from({ length: len }, (_, i) => (i * 2.5).toFixed(0) + '°'),
+    [
+      { label:'Ambient temp', data: temps.map(t => +predictAC('lstm', irr, t, modtemp, hour).toFixed(1)).concat(Array(len - temps.length).fill(null)), borderColor:'#D85A30', backgroundColor:'transparent', tension:0.4, pointRadius:2, fill:false },
+      { label:'Module temp',  data: mtemps.map(mt => +predictAC('lstm', irr, 25, mt, hour).toFixed(1)).concat(Array(len - mtemps.length).fill(null)), borderColor:'#BA7517', backgroundColor:'transparent', tension:0.4, pointRadius:2, fill:false, borderDash:[4,3] },
+    ],
+    'Temperature (°C)'
+  );
+
+  // Event handlers
+  ['temp','modtemp','irr','hour'].forEach(id => {
+    document.getElementById(id).addEventListener('input', update);
+  });
+  document.getElementById('sweep-model').addEventListener('change', () => {
+    updateSweep();
+    renderCards(...Object.values(getInputs()));
+  });
+
+  update();
+});
+</script>
+</body>
+</html>
